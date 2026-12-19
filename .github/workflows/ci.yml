@@ -1,0 +1,36 @@
+name: Final Project CI/CD
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t final-app:ci .
+
+      - name: Run container and Smoke Test (GET / -> 200)
+        run: |
+          docker run -d --name test-app -p 5000:5000 final-app:ci
+          sleep 3
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5000/)
+          echo "HTTP Status: $STATUS"
+          if [ "$STATUS" -ne 200 ]; then
+            docker logs test-app
+            exit 1
+          fi
+          docker stop test-app
+
+      - name: Run Trivy vulnerability scanner (Bonus)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: 'final-app:ci'
+          format: 'table'
+          exit-code: '0'
+          severity: 'CRITICAL,HIGH'
